@@ -6,15 +6,18 @@ import { CreateIssueDialog } from "./create-issue-dialog";
 import { CreateProjectModal } from "./create-project";
 import { CreateSquadModal } from "./create-squad";
 import { FeedbackModal } from "./feedback";
+import { KeyboardShortcutsModal } from "./keyboard-shortcuts";
 import { SetParentIssueModal } from "./set-parent-issue";
 import { MarkDuplicateIssueModal } from "./mark-duplicate-issue";
 import { AddChildIssueModal } from "./add-child-issue";
+import { AddBlockerIssueModal } from "./add-blocker-issue";
 import { AddProjectIssueModal } from "./add-project-issue";
 import { RenameIssueModal } from "./rename-issue";
 import { RenameProjectModal } from "./rename-project";
-import { getProjectFoldersExtension } from "../extensions";
+import { getProjectFoldersExtension, getSecretScanningExtension } from "../extensions";
 import { DeleteIssueConfirmModal } from "./delete-issue-confirm";
 import { RunConfirmModal } from "./run-confirm";
+import { InboxSnoozeDialog } from "../inbox/components/inbox-snooze-dialog";
 import { WorkflowHandoffModal } from "./workflow-handoff";
 import { LimitRecoveryDialog } from "./limit-recovery-dialog";
 
@@ -140,6 +143,16 @@ export function ModalRegistry() {
           />
         );
         break;
+      case "keyboard-shortcuts":
+        activeModal = (
+          <KeyboardShortcutsModal
+            key={sessionKey}
+            open={isOpen}
+            onClose={close}
+            onOpenChangeComplete={handleOpenChangeComplete}
+          />
+        );
+        break;
       case "issue-set-parent":
         activeModal = (
           <SetParentIssueModal
@@ -170,6 +183,19 @@ export function ModalRegistry() {
             onClose={close}
             onOpenChangeComplete={handleOpenChangeComplete}
             data={currentData}
+          />
+        );
+        break;
+      case "issue-add-blocker":
+      case "issue-add-blocking":
+        activeModal = (
+          <AddBlockerIssueModal
+            key={sessionKey}
+            open={isOpen}
+            onClose={close}
+            onOpenChangeComplete={handleOpenChangeComplete}
+            data={currentData}
+            direction={currentModal === "issue-add-blocking" ? "blocking" : "blocked_by"}
           />
         );
         break;
@@ -228,6 +254,17 @@ export function ModalRegistry() {
           />
         );
         break;
+      case "inbox-snooze":
+        activeModal = (
+          <InboxSnoozeDialog
+            key={sessionKey}
+            open={isOpen}
+            onClose={close}
+            onOpenChangeComplete={handleOpenChangeComplete}
+            onSnooze={currentData?.onSnooze as (until: Date) => void}
+          />
+        );
+        break;
       case "issue-workflow-handoff":
         activeModal = (
           <WorkflowHandoffModal
@@ -243,12 +280,14 @@ export function ModalRegistry() {
   }
 
   const FoldersHost = getProjectFoldersExtension()?.Host;
+  const SecretScanningHost = getSecretScanningExtension()?.Host;
 
   return (
     <>
       {activeModal}
       <LimitRecoveryDialog />
       {FoldersHost && <FoldersHost />}
+      {SecretScanningHost && <SecretScanningHost />}
     </>
   );
 }

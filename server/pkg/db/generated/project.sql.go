@@ -64,18 +64,6 @@ func (q *Queries) ArchiveProject(ctx context.Context, arg ArchiveProjectParams) 
 	return i, err
 }
 
-const countIssuesByProject = `-- name: CountIssuesByProject :one
-SELECT count(*) FROM issue
-WHERE project_id = $1
-`
-
-func (q *Queries) CountIssuesByProject(ctx context.Context, projectID pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countIssuesByProject, projectID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createProject = `-- name: CreateProject :one
 INSERT INTO project (
     workspace_id, title, description, icon, status,
@@ -500,6 +488,26 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAutopilotProject = `-- name: LockAutopilotProject :one
+SELECT archived_at FROM project
+WHERE id = $1 AND workspace_id = $2
+FOR SHARE
+`
+
+type LockAutopilotProjectParams struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+// Concurrent saves may share the lock, but archiving must wait until the
+// autopilot is visible to the archive transaction's pause sweep.
+func (q *Queries) LockAutopilotProject(ctx context.Context, arg LockAutopilotProjectParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, lockAutopilotProject, arg.ID, arg.WorkspaceID)
+	var archived_at pgtype.Timestamptz
+	err := row.Scan(&archived_at)
+	return archived_at, err
 }
 
 const lockProjectForChatSessionCreate = `-- name: LockProjectForChatSessionCreate :one

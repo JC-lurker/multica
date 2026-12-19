@@ -8,7 +8,7 @@ export const ISSUE_DROP_DURATION_MS = 170;
 
 /** Shared lifted overlay presentation across Board, List, and Swimlane drags. */
 export const ISSUE_DRAG_OVERLAY_CLASS =
-  "rotate-1 scale-[1.01] cursor-grabbing opacity-95 shadow-lg shadow-black/10 motion-reduce:rotate-0 motion-reduce:scale-100";
+  "rotate-1 scale-[1.01] cursor-grabbing opacity-95 shadow-floating motion-reduce:rotate-0 motion-reduce:scale-100";
 
 /**
  * Drop animation for issue drags across Board, List, and Swimlane views.
@@ -73,17 +73,29 @@ export function createIssueDropAnimation(
       timing,
     );
 
+    const innerStyle = innerCard ? getComputedStyle(innerCard) : null;
+    const fromRotate =
+      innerStyle?.rotate && innerStyle.rotate !== "none"
+        ? innerStyle.rotate
+        : "0deg";
+    const fromScale =
+      innerStyle?.scale && innerStyle.scale !== "none" ? innerStyle.scale : "1";
+
     const innerAnim =
-      innerCard && typeof innerCard.animate === "function"
+      innerCard && innerStyle && typeof innerCard.animate === "function"
         ? innerCard.animate(
             [
               {
-                transform: getComputedStyle(innerCard).transform,
-                opacity: getComputedStyle(innerCard).opacity,
-                boxShadow: getComputedStyle(innerCard).boxShadow,
+                // Tailwind v4 `rotate-*` and `scale-*` write the standalone
+                // `rotate` and `scale` properties, not `transform`.
+                rotate: fromRotate,
+                scale: fromScale,
+                opacity: innerStyle.opacity,
+                boxShadow: innerStyle.boxShadow,
               },
               {
-                transform: "rotate(0deg) scale(1)",
+                rotate: "0deg",
+                scale: "1",
                 opacity: "1",
                 boxShadow: "none",
               },
@@ -93,20 +105,23 @@ export function createIssueDropAnimation(
         : null;
 
     let cleaned = false;
-    const cleanup = () => {
+    const cleanup = (cancelled: boolean) => {
       if (cleaned) return;
       cleaned = true;
       active.node.style.visibility = previousActiveVisibility;
-      innerAnim?.cancel();
+      // Only cancel innerAnim when interrupted: on normal finish, `fill: "forwards"`
+      // holds the straightened (rotate 0deg, scale 1) frame until React unmounts
+      // DragOverlay on the next tick, preventing a 1-frame snap back to rotate-1.
+      if (cancelled) innerAnim?.cancel();
     };
 
     return new Promise<void>((resolve) => {
-      const done = () => {
-        cleanup();
+      const finish = (cancelled: boolean) => {
+        cleanup(cancelled);
         resolve();
       };
-      outerAnim.onfinish = done;
-      outerAnim.oncancel = done;
+      outerAnim.onfinish = () => finish(false);
+      outerAnim.oncancel = () => finish(true);
     });
   };
 }
